@@ -73,11 +73,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             menu.addItem(info(Self.shorten("\(track.title) — \(track.artist)")))
             menu.addItem(info(statusLine))
         } else {
-            menu.addItem(info(lyrics.playback == .notRunning ? "Music isn't open" : "Nothing playing"))
+            menu.addItem(info(lyrics.playback == .notRunning ? "\(lyrics.activeSourceName) isn't open" : "Nothing playing"))
         }
         if lyrics.needsPermission || (lyrics.permissionStatus != nil && lyrics.permissionStatus != 0) {
             menu.addItem(ActionItem("Allow Access to Music…") { [lyrics] in lyrics.requestPermission() })
         }
+
+        menu.addItem(.separator())
+
+        // Player (Apple Music or Cider)
+        menu.addItem(playerMenu())
 
         menu.addItem(.separator())
 
@@ -124,6 +129,40 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let quit = ActionItem("Quit Lyrics Overlay") { NSApp.terminate(nil) }
         quit.keyEquivalent = "q"
         menu.addItem(quit)
+    }
+
+    // MARK: Player
+
+    private func playerMenu() -> NSMenuItem {
+        var items: [NSMenuItem] = PlayerChoice.allCases.map { choice in
+            toggle(choice.label, settings.player == choice) { [lyrics] in lyrics.setPlayer(choice) }
+        }
+        items.append(.separator())
+        items.append(info("Following: \(lyrics.activeSourceName)"))
+        if let code = lyrics.ciderError {
+            items.append(info(LyricsController.describeCider(code).title))
+        }
+        items.append(ActionItem("Cider App Token…") { [weak self] in self?.askForCiderToken() })
+        return submenu("Player", items)
+    }
+
+    /// A small prompt for Cider's optional API token. Leave it empty if Cider
+    /// doesn't ask for one.
+    private func askForCiderToken() {
+        let alert = NSAlert()
+        alert.messageText = "Cider App Token"
+        alert.informativeText = "Only needed if Cider requires one. Make it in Cider > Settings > Connectivity > Manage External Application Access, then paste it here. Leave empty to send no token."
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.stringValue = settings.ciderToken
+        field.placeholderString = "No token"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            lyrics.setCiderToken(field.stringValue)
+        }
     }
 
     // MARK: Helpers
